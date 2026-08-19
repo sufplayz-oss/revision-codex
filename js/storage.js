@@ -1,6 +1,7 @@
-/* Persistence layer: reads/writes app state to localStorage. */
+/* Persistence: revision data (subjects/topics) syncs through Firestore
+   (see sync.js); the in-progress timer stays local to each device. */
 (function (App) {
-  var STORAGE_KEY = 'revisionCodex:v2';
+  var TIMER_KEY = 'revisionCodex:timer';
 
   function todayKey() {
     return new Date().toISOString().slice(0, 10); // YYYY-MM-DD
@@ -11,7 +12,7 @@
     return { totalSeconds: 0, sessionCount: 0, dailySeconds: {}, done: false };
   }
 
-  function createEmptyState() {
+  App.createEmptySubjects = function () {
     var subjects = {};
     App.SUBJECTS.forEach(function (subject) {
       var topics = {};
@@ -20,91 +21,88 @@
       });
       subjects[subject.id] = { topics: topics };
     });
-    return {
-      version: 2,
-      subjects: subjects,
-      timer: { running: false, subjectId: null, topicId: null, startedAt: null, baseElapsedMs: 0 },
-    };
-  }
+    return subjects;
+  };
 
-  function loadState() {
-    var raw;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (err) {
-      return createEmptyState();
-    }
-    if (!raw) return createEmptyState();
-
-    try {
-      var parsed = JSON.parse(raw);
-      var empty = createEmptyState();
-      empty.timer = parsed.timer || empty.timer;
-      // Merge onto a fresh empty state so new/renamed topics introduced
-      // later don't crash on old saved data.
-      Object.keys(empty.subjects).forEach(function (subjectId) {
-        var savedSubject = parsed.subjects && parsed.subjects[subjectId];
-        if (!savedSubject) return;
-        Object.keys(empty.subjects[subjectId].topics).forEach(function (topicId) {
-          if (savedSubject.topics && savedSubject.topics[topicId]) {
-            empty.subjects[subjectId].topics[topicId] = savedSubject.topics[topicId];
-          }
-        });
+  /** Merges saved subject data onto a fresh scaffold, so topics added or
+   *  renamed later don't crash on old synced data. */
+  App.mergeSubjects = function (saved) {
+    var empty = App.createEmptySubjects();
+    if (!saved) return empty;
+    Object.keys(empty).forEach(function (subjectId) {
+      var savedSubject = saved[subjectId];
+      if (!savedSubject) return;
+      Object.keys(empty[subjectId].topics).forEach(function (topicId) {
+        if (savedSubject.topics && savedSubject.topics[topicId]) {
+          empty[subjectId].topics[topicId] = savedSubject.topics[topicId];
+        }
       });
-      return empty;
-    } catch (err) {
-      return createEmptyState();
-    }
-  }
-  App.loadState = loadState;
+    });
+    return empty;
+  };
 
-  App.saveState = function (state) {
+  function emptyTimer() {
+    return { running: false, subjectId: null, topicId: null, startedAt: null, baseElapsedMs: 0 };
+  }
+
+  App.loadTimer = function () {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      var raw = localStorage.getItem(TIMER_KEY);
+      if (!raw) return emptyTimer();
+      var parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : emptyTimer();
+    } catch (err) {
+      return emptyTimer();
+    }
+  };
+
+  App.saveTimer = function (timer) {
+    try {
+      localStorage.setItem(TIMER_KEY, JSON.stringify(timer));
     } catch (err) {
       /* storage unavailable (private mode, quota) — fail silently */
     }
   };
 
   /** Records a finished session against a topic. */
-  App.commitSession = function (state, subjectId, topicId, elapsedMs) {
-    if (elapsedMs <= 0) return state;
+  App.commitSession = function (subjects, subjectId, topicId, elapsedMs) {
+    if (elapsedMs <= 0) return subjects;
     var seconds = Math.round(elapsedMs / 1000);
-    var topicState = state.subjects[subjectId].topics[topicId];
+    var topicState = subjects[subjectId].topics[topicId];
     var day = todayKey();
 
     topicState.totalSeconds += seconds;
     topicState.sessionCount += 1;
     topicState.dailySeconds[day] = (topicState.dailySeconds[day] || 0) + seconds;
-    return state;
+    return subjects;
   };
 
-  App.subjectTotalSeconds = function (state, subjectId) {
-    var topics = state.subjects[subjectId].topics;
+  App.subjectTotalSeconds = function (subjects, subjectId) {
+    var topics = subjects[subjectId].topics;
     return Object.keys(topics).reduce(function (sum, id) { return sum + topics[id].totalSeconds; }, 0);
   };
 
-  App.subjectSessionCount = function (state, subjectId) {
-    var topics = state.subjects[subjectId].topics;
+  App.subjectSessionCount = function (subjects, subjectId) {
+    var topics = subjects[subjectId].topics;
     return Object.keys(topics).reduce(function (sum, id) { return sum + topics[id].sessionCount; }, 0);
   };
 
-  App.subjectSecondsOnDay = function (state, subjectId, day) {
-    var topics = state.subjects[subjectId].topics;
+  App.subjectSecondsOnDay = function (subjects, subjectId, day) {
+    var topics = subjects[subjectId].topics;
     return Object.keys(topics).reduce(function (sum, id) {
       return sum + (topics[id].dailySeconds[day] || 0);
     }, 0);
   };
 
   /** Total seconds across every subject for a given date key. */
-  App.secondsOnDay = function (state, day) {
+  App.secondsOnDay = function (subjects, day) {
     return App.SUBJECTS.reduce(function (sum, subject) {
-      return sum + App.subjectSecondsOnDay(state, subject.id, day);
+      return sum + App.subjectSecondsOnDay(subjects, subject.id, day);
     }, 0);
   };
 
-  App.subjectCompletedCount = function (state, subjectId, year) {
+  App.subjectCompletedCount = function (subjects, subjectId, year) {
     var topics = App.getTopicsByYear(subjectId, year);
-    return topics.filter(function (t) { return state.subjects[subjectId].topics[t.id].done; }).length;
+    return topics.filter(function (t) { return subjects[subjectId].topics[t.id].done; }).length;
   };
 })(window.App = window.App || {});

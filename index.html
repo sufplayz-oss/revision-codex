@@ -14,7 +14,24 @@
 <meta name="apple-mobile-web-app-title" content="Revision" />
 </head>
 <body>
-<div class="app">
+
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1>Revision Codex</h1>
+    </div>
+    <p class="hint">Sign in to sync your revision across devices</p>
+    <form id="loginForm">
+      <input id="loginEmail" type="email" placeholder="Email" autocomplete="username" required />
+      <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password" required />
+      <button type="submit" class="btn btn-primary login-submit">Sign in</button>
+      <div id="loginError" class="login-error"></div>
+    </form>
+  </div>
+</div>
+
+<div class="app hidden" id="appRoot">
 
   <div class="now-playing" id="nowPlaying" hidden>
     <span class="now-playing-dot" aria-hidden="true"></span>
@@ -35,8 +52,10 @@
       </div>
     </div>
     <div class="header-right">
+      <span class="sync-status" id="syncStatus"><span class="dot"></span>Offline</span>
       <p class="today-date" id="todayDate"></p>
       <button id="themeToggle" class="btn btn-icon" aria-label="Toggle theme">&#9789;</button>
+      <button id="signOutBtn" class="btn btn-icon" aria-label="Sign out">&#9211;</button>
     </div>
   </header>
 
@@ -115,6 +134,7 @@
 <script src="js/timer.js"></script>
 <script src="js/garden.js"></script>
 <script src="js/app.js"></script>
+<script type="module" src="js/sync.js"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

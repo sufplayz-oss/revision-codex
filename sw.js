@@ -1,4 +1,4 @@
-const CACHE_NAME = 'revision-codex-v1';
+const CACHE_NAME = 'revision-codex-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const APP_SHELL = [
   './js/timer.js',
   './js/garden.js',
   './js/app.js',
+  './js/sync.js',
+  './js/firebase-config.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

@@ -1,6 +1,9 @@
-/* App controller: routing between home/subject views, timer + checklist wiring. */
+/* App controller: routing between home/subject views, timer + checklist wiring.
+   Subject/topic data is supplied by sync.js (Firestore); the in-progress
+   timer is local-only per device. */
 (function (App) {
-  var state = App.loadState();
+  var subjects = null; // populated once Firestore delivers data (see App.onRemoteSubjects)
+  var timer = App.loadTimer();
 
   var el = {
     todayDate: document.getElementById('todayDate'),
@@ -32,6 +35,17 @@
     topicYears: document.getElementById('topicYears'),
   };
 
+  // ---- Sync bridge (sync.js fills in App.pushSubjects once signed in) ----
+
+  App.onRemoteSubjects = function (remoteSubjects) {
+    subjects = App.mergeSubjects(remoteSubjects);
+    render();
+  };
+
+  function persistSubjects() {
+    if (App.pushSubjects) App.pushSubjects(subjects);
+  }
+
   // ---- Routing ----
 
   function currentRoute() {
@@ -51,36 +65,34 @@
   // ---- Timer actions ----
 
   function stopActiveTopic() {
-    var timer = state.timer;
     if (!timer.subjectId || !timer.topicId) return;
     var elapsed = App.stopAndCollect(timer);
-    App.commitSession(state, timer.subjectId, timer.topicId, elapsed);
+    App.commitSession(subjects, timer.subjectId, timer.topicId, elapsed);
     timer.subjectId = null;
     timer.topicId = null;
+    persistSubjects();
   }
 
   function toggleTopicTimer(subjectId, topicId) {
-    var timer = state.timer;
     var isActive = timer.running && timer.subjectId === subjectId && timer.topicId === topicId;
     stopActiveTopic();
     if (!isActive) {
       App.startTimer(timer, subjectId, topicId);
     }
-    App.saveState(state);
+    App.saveTimer(timer);
     render();
   }
 
   function toggleDone(subjectId, topicId) {
-    var topicState = state.subjects[subjectId].topics[topicId];
+    var topicState = subjects[subjectId].topics[topicId];
     topicState.done = !topicState.done;
-    App.saveState(state);
+    persistSubjects();
     render();
   }
 
   // ---- Shared helpers ----
 
   function liveSecondsFor(subjectId, topicId) {
-    var timer = state.timer;
     if (timer.running && timer.subjectId === subjectId && timer.topicId === topicId) {
       return Math.floor(App.timerElapsedMs(timer) / 1000);
     }
@@ -88,16 +100,15 @@
   }
 
   function subjectHours(subjectId) {
-    var live = state.timer.running && state.timer.subjectId === subjectId
-      ? Math.floor(App.timerElapsedMs(state.timer) / 1000)
+    var live = timer.running && timer.subjectId === subjectId
+      ? Math.floor(App.timerElapsedMs(timer) / 1000)
       : 0;
-    return (App.subjectTotalSeconds(state, subjectId) + live) / 3600;
+    return (App.subjectTotalSeconds(subjects, subjectId) + live) / 3600;
   }
 
   // ---- Now-playing bar ----
 
   function renderNowPlaying() {
-    var timer = state.timer;
     if (!timer.running) {
       el.nowPlaying.hidden = true;
       return;
@@ -113,7 +124,7 @@
 
   el.nowPlayingStop.addEventListener('click', function () {
     stopActiveTopic();
-    App.saveState(state);
+    App.saveTimer(timer);
     render();
   });
 
@@ -132,7 +143,7 @@
   function renderWeekChart() {
     var days = lastSevenDays();
     var values = days.map(function (d) {
-      return App.secondsOnDay(state, d.toISOString().slice(0, 10));
+      return App.secondsOnDay(subjects, d.toISOString().slice(0, 10));
     });
     var maxScale = Math.max.apply(Math, values.concat([3600]));
 
@@ -150,7 +161,7 @@
 
     var weekTotal = values.reduce(function (a, b) { return a + b; }, 0);
     var todaySeconds = values[values.length - 1];
-    var allTime = App.SUBJECTS.reduce(function (sum, s) { return sum + App.subjectTotalSeconds(state, s.id); }, 0);
+    var allTime = App.SUBJECTS.reduce(function (sum, s) { return sum + App.subjectTotalSeconds(subjects, s.id); }, 0);
     el.homeToday.textContent = App.formatHoursMinutes(todaySeconds);
     el.homeWeekTotal.textContent = App.formatHoursMinutes(weekTotal);
     el.homeAllTime.textContent = App.formatHoursMinutes(allTime);
@@ -161,9 +172,9 @@
       var hours = subjectHours(subject.id);
       var stage = App.getGrowthStage(hours);
       var progress = App.getStageProgress(hours);
-      var doneCount = App.subjectCompletedCount(state, subject.id, 'Y12') + App.subjectCompletedCount(state, subject.id, 'Y13');
+      var doneCount = App.subjectCompletedCount(subjects, subject.id, 'Y12') + App.subjectCompletedCount(subjects, subject.id, 'Y13');
       var totalCount = App.getTopics(subject.id).length;
-      var isLive = state.timer.running && state.timer.subjectId === subject.id;
+      var isLive = timer.running && timer.subjectId === subject.id;
 
       return ''
         + '<button class="subject-card' + (isLive ? ' is-live' : '') + '" style="--plant-color:' + subject.color + '" data-subject-id="' + subject.id + '">'
@@ -193,9 +204,9 @@
   // ---- Subject view ----
 
   function renderTopicRow(subject, topic) {
-    var topicState = state.subjects[subject.id].topics[topic.id];
+    var topicState = subjects[subject.id].topics[topic.id];
     var live = liveSecondsFor(subject.id, topic.id);
-    var isActive = live > 0 || (state.timer.running && state.timer.subjectId === subject.id && state.timer.topicId === topic.id);
+    var isActive = live > 0 || (timer.running && timer.subjectId === subject.id && timer.topicId === topic.id);
     var displaySeconds = topicState.totalSeconds + live;
 
     return ''
@@ -220,7 +231,7 @@
     var years = ['Y12', 'Y13'];
     el.topicYears.innerHTML = years.map(function (year) {
       var topics = App.getTopicsByYear(subject.id, year);
-      var doneCount = App.subjectCompletedCount(state, subject.id, year);
+      var doneCount = App.subjectCompletedCount(subjects, subject.id, year);
       return ''
         + '<section class="topic-year">'
         + '<div class="topic-year-header">'
@@ -247,9 +258,9 @@
     var hours = subjectHours(subjectId);
     var stage = App.getGrowthStage(hours);
     var progress = App.getStageProgress(hours);
-    var live = state.timer.running && state.timer.subjectId === subjectId
-      ? Math.floor(App.timerElapsedMs(state.timer) / 1000) : 0;
-    var todaySeconds = App.subjectSecondsOnDay(state, subjectId, App.todayKey()) + live;
+    var live = timer.running && timer.subjectId === subjectId
+      ? Math.floor(App.timerElapsedMs(timer) / 1000) : 0;
+    var todaySeconds = App.subjectSecondsOnDay(subjects, subjectId, App.todayKey()) + live;
 
     el.subjectView.style.setProperty('--tab-color', subject.color);
     el.subjectName.textContent = subject.name;
@@ -263,8 +274,8 @@
       + '</div>';
 
     el.statToday.textContent = App.formatHoursMinutes(todaySeconds);
-    el.statAllTime.textContent = App.formatHoursMinutes(App.subjectTotalSeconds(state, subjectId) + live);
-    el.statSessions.textContent = String(App.subjectSessionCount(state, subjectId));
+    el.statAllTime.textContent = App.formatHoursMinutes(App.subjectTotalSeconds(subjects, subjectId) + live);
+    el.statSessions.textContent = String(App.subjectSessionCount(subjects, subjectId));
 
     renderTopicYears(subject);
   }
@@ -299,13 +310,16 @@
     el.homeView.hidden = route.view !== 'home';
     el.subjectView.hidden = route.view !== 'subject';
 
-    if (route.view === 'subject') {
-      renderSubjectView(route.subjectId);
-    } else {
-      renderHome();
+    if (subjects) {
+      if (route.view === 'subject') {
+        renderSubjectView(route.subjectId);
+      } else {
+        renderHome();
+      }
     }
     renderNowPlaying();
   }
+  App.render = render;
 
   // ---- Wiring ----
 
@@ -313,13 +327,13 @@
   el.nextQuoteBtn.addEventListener('click', nextQuote);
 
   window.addEventListener('beforeunload', function () {
-    App.saveState(state);
+    App.saveTimer(timer);
   });
 
   setInterval(function () {
-    if (state.timer.running) {
+    if (timer.running) {
       render();
-      App.saveState(state);
+      App.saveTimer(timer);
     }
   }, 1000);
 
@@ -352,6 +366,6 @@
   });
 
   renderHeaderDate();
-  render();
+  renderNowPlaying();
   nextQuote();
 })(window.App = window.App || {});
