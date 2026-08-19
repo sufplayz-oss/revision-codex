@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Revision Codex</title>
+<link rel="stylesheet" href="css/styles.css" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="theme-color" content="#2f5440" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Revision" />
+</head>
+<body>
+<div class="app">
+
+  <div class="now-playing" id="nowPlaying" hidden>
+    <span class="now-playing-dot" aria-hidden="true"></span>
+    <span class="now-playing-text">
+      Revising <strong id="nowPlayingTopic"></strong>
+      <span class="now-playing-subject" id="nowPlayingSubject"></span>
+    </span>
+    <span class="now-playing-time" id="nowPlayingTime">00:00:00</span>
+    <button class="btn btn-ghost btn-small" id="nowPlayingStop" type="button">Stop</button>
+  </div>
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <div>
+        <h1>Revision Codex</h1>
+        <p class="brand-subtitle">A-Level revision tracker</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <p class="today-date" id="todayDate"></p>
+      <button id="themeToggle" class="btn btn-icon" aria-label="Toggle theme">&#9789;</button>
+    </div>
+  </header>
+
+  <main>
+
+    <section class="view" id="homeView">
+      <section class="panel week-panel">
+        <p class="week-label">This week</p>
+        <div class="week-chart" id="weekChart"></div>
+        <div class="stats-row">
+          <div class="stat">
+            <span class="stat-label">Today</span>
+            <span class="stat-value" id="homeToday">0h 0m</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">This week</span>
+            <span class="stat-value" id="homeWeekTotal">0h 0m</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">All time</span>
+            <span class="stat-value" id="homeAllTime">0h 0m</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="subject-grid" id="subjectGrid"></div>
+
+      <section class="panel quote-panel">
+        <h2 class="panel-title">Words from Zero</h2>
+        <div class="quote-body" id="quoteBody">
+          <blockquote class="quote-text" id="quoteText"></blockquote>
+          <p class="quote-attribution" id="quoteAttribution"></p>
+        </div>
+        <button class="btn btn-ghost btn-small" id="nextQuoteBtn" type="button">Next quote</button>
+      </section>
+    </section>
+
+    <section class="view" id="subjectView" hidden>
+      <button class="back-link" id="backBtn" type="button">&larr; All subjects</button>
+
+      <div class="subject-header">
+        <div>
+          <h2 class="subject-title" id="subjectName"></h2>
+          <span class="subject-board-badge" id="subjectBoard"></span>
+        </div>
+        <div class="subject-garden-mini" id="subjectGardenMini"></div>
+      </div>
+
+      <section class="panel subject-summary">
+        <div class="stats-row">
+          <div class="stat">
+            <span class="stat-label">Today</span>
+            <span class="stat-value" id="statToday">0h 0m</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">All time</span>
+            <span class="stat-value" id="statAllTime">0h 0m</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Sessions</span>
+            <span class="stat-value" id="statSessions">0</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="topic-years" id="topicYears"></div>
+    </section>
+
+  </main>
+</div>
+
+<script src="js/subjects.js"></script>
+<script src="js/topics.js"></script>
+<script src="js/quotes.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/timer.js"></script>
+<script src="js/garden.js"></script>
+<script src="js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js');
+    });
+  }
+</script>
+</body>
+</html>
